@@ -1,0 +1,13 @@
+/build*/
+/out/
+/.vs/
+/artifacts/
+/private/
+/Testing/
+*.user
+*.pdb
+*.obj
+*.exe
+*.zip
+*.log
+__pycache__/
