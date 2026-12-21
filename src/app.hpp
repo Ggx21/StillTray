@@ -83,6 +83,8 @@ struct App {
     void switchView(int i);
     void shortcuts(bool enable);
     void pause();
+    void startTimer();
+    void resumeOnLogin();
     void play(int index, bool manual);
     void command(int id);
     void showMenu(int menu, POINT point);

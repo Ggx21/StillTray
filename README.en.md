@@ -22,7 +22,7 @@ The [illustrations](tools/art.py) are examples. The app starts with an empty lib
 - Click multiple thumbnails, Shift-click a range, or use Ctrl+A. Enter adds the selection to a group. Delete removes the selection from the current custom group. Original files stay on disk.
 - Newly downloaded files appear in **Ungrouped**. Press F5 to rescan. Right-click a group to rename or remove it.
 - **Restore previous pictures** tries to restore the static images from before this session. Use it before quitting, with the original files and displays still available. Quitting keeps the current wallpaper.
-- `StillTray.exe --tray` starts paused in the tray. `StillTray.exe --quit` closes a running instance.
+- `StillTray.exe --resume` starts in the tray and schedules the next change in the last group after one interval. An unavailable group stays paused. To enable this at login, register the command with Windows. `StillTray.exe --tray` starts paused in the tray. `StillTray.exe --quit` closes a running instance.
 
 ## Local data and limits
 

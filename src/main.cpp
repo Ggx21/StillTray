@@ -172,6 +172,28 @@ void App::pause() {
     tray(); redraw();
 }
 
+void App::startTimer() {
+    if (hwnd && !SetTimer(hwnd,SlideTimer,UINT(state.minutes)*60000u,nullptr)) {
+        pause();
+        notice(tr(L"无法启动轮播计时器。",L"Unable to start the slideshow timer."),true);
+        return;
+    }
+    playing=true;
+    tray();
+    redraw();
+}
+
+void App::resumeOnLogin() {
+    // --resume opts into timed playback. Leave the desktop untouched until
+    // the first interval, when Windows has finished restoring the session.
+    if (!available || !album().valid(album().active) || pools[album().active].empty()) {
+        notice(tr(L"上次的分组暂时不可用，已保持暂停。",L"Previous group unavailable. Playback remains paused."),true);
+        return;
+    }
+    startTimer();
+    alerted=playing;
+}
+
 void App::play(int index,bool manual) {
     if (!album().valid(index)) return;
 #ifdef STILLTRAY_REVIEW
@@ -214,10 +236,9 @@ void App::play(int index,bool manual) {
     }
     deck.history=std::move(batch.history);
     album().active=index;
-    playing=true;
-    if (hwnd) SetTimer(hwnd,SlideTimer,UINT(state.minutes)*60000u,nullptr);
-    save(); tray();
-    if (manual) notice(tr(L"正在播放  ·  ",L"Playing  ·  ")+title(index));
+    startTimer();
+    save();
+    if (manual && playing) notice(tr(L"正在播放  ·  ",L"Playing  ·  ")+title(index));
     redraw();
 }
 struct Prompt { Str title; Str value; };
@@ -252,7 +273,7 @@ void App::command(int id) {
     message.clear();
     if (id>=MenuMinutes && id<MenuMinutes+int(std::size(Minutes))) {
         state.minutes=Minutes[id-MenuMinutes];
-        if (playing) SetTimer(hwnd,SlideTimer,UINT(state.minutes)*60000u,nullptr);
+        if (playing) startTimer();
         save();
     } else if (id>=MenuAdd && id<MenuAdd+int(album().decks.size())) {
         auto& deck=album().decks[id-MenuAdd];
@@ -346,8 +367,8 @@ void App::command(int id) {
     case Refresh: refresh(true); watch(true); break;
     case Info:
         MessageBoxW(hwnd,tr(
-            L"景序   ·   StillTray 0.1.0-preview.1\n\n在左侧选组浏览。点击缩略图可多选，按住 Shift 连选，Ctrl+A 全选。按 F5 刷新。\n\n播放时关闭窗口会收进托盘。右键托盘图标可切换分组、暂停或退出。热键对应前 9 个自建分组，删除或切换图库后编号会变化。\n\n设置保存在 %LOCALAPPDATA%\\StillTray。\nMIT License  ·  Ggx21 / StillTray",
-            L"StillTray 0.1.0-preview.1\n\nBrowse groups on the left. Click to select multiple pictures, Shift for a range, Ctrl+A for all. F5 refreshes the folder.\n\nClose to the tray. Right-click the tray icon to switch groups, pause, or quit. Hotkeys follow the first nine custom groups in order.\n\nSettings in %LOCALAPPDATA%\\StillTray.\nMIT License  ·  Ggx21 / StillTray").c_str(),Product.c_str(),MB_OK);
+            L"景序   ·   StillTray 0.1.0-preview.1+login\n\n在左侧选组浏览。点击缩略图可多选，按住 Shift 连选，Ctrl+A 全选。按 F5 刷新。\n\n播放时关闭窗口会收进托盘。右键托盘图标可切换分组、暂停或退出。热键对应前 9 个自建分组，删除或切换图库后编号会变化。\n\n设置保存在 %LOCALAPPDATA%\\StillTray。\nMIT License  ·  Ggx21 / StillTray",
+            L"StillTray 0.1.0-preview.1+login\n\nBrowse groups on the left. Click to select multiple pictures, Shift for a range, Ctrl+A for all. F5 refreshes the folder.\n\nClose to the tray. Right-click the tray icon to switch groups, pause, or quit. Hotkeys follow the first nine custom groups in order.\n\nSettings in %LOCALAPPDATA%\\StillTray.\nMIT License  ·  Ggx21 / StillTray").c_str(),Product.c_str(),MB_OK);
         break;
     case Exit: DestroyWindow(hwnd); return;
     default: break;
@@ -645,7 +666,8 @@ static LRESULT CALLBACK windowProc(HWND w,UINT m,WPARAM wp,LPARAM lp) {
 }
 static int launch(HINSTANCE instance,const Str& args) {
     bool close=_wcsicmp(args.c_str(),L"--quit")==0;
-    bool background=_wcsicmp(args.c_str(),L"--tray")==0;
+    bool resume=_wcsicmp(args.c_str(),L"--resume")==0;
+    bool background=resume || _wcsicmp(args.c_str(),L"--tray")==0;
     HANDLE single=CreateMutexW(nullptr,FALSE,L"Local\\StillTray.Application.1");
     if (!single || GetLastError()==ERROR_ALREADY_EXISTS) {
         if (auto prev=FindWindowW(WindowClass,nullptr)) {
@@ -678,6 +700,7 @@ static int launch(HINSTANCE instance,const Str& args) {
     if (!win) return 2;
     app.init();
     if (!app.loaded) { DestroyWindow(win); return 3; }
+    if (resume) app.resumeOnLogin();
     if (!background || !app.trayAdded) app.show();
     MSG msg;
     while (GetMessageW(&msg,nullptr,0,0)>0) {

@@ -54,7 +54,6 @@ static void simulate() {
     ScreenPair screens;
     App app;
     app.mock=&screens;
-    app.alerted=true;
     app.state.root=tmp.wstring();
     int one=app.album().add(L"Land");
     int two=app.album().add(L"Portrait");
@@ -62,8 +61,27 @@ static void simulate() {
     app.album().decks[one].files={L"a.png",L"b.png",L"c.png",L"d.png"};
     app.album().decks[two].files={L"e.png",L"f.png"};
     app.refresh(false);
-    app.switchView(one);
-    app.command(Play);
+    REQUIRE(!app.playing && !app.alerted);
+    {
+        ScreenPair manualScreens;
+        App manual;
+        manual.mock=&manualScreens;
+        manual.state=app.state;
+        manual.alerted=true;
+        manual.refresh(false);
+        manual.switchView(one);
+        manual.command(Play);
+        REQUIRE(manual.playing && manual.album().active==one);
+        REQUIRE(manualScreens.last[L"one"]==tmp/L"a.png" && manualScreens.last[L"two"]==tmp/L"b.png");
+    }
+    app.album().active=empty;
+    app.resumeOnLogin();
+    REQUIRE(!app.playing && !app.alerted && screens.last.empty());
+    app.album().active=one;
+    app.resumeOnLogin();
+    REQUIRE(app.playing && app.alerted && screens.last.empty());
+    REQUIRE(app.album().decks[one].history.empty() && app.state.minutes==30);
+    app.receive(WM_TIMER,SlideTimer,0);
     REQUIRE(app.playing && app.album().active==one);
     REQUIRE(screens.last[L"one"]==tmp/L"a.png" && screens.last[L"two"]==tmp/L"b.png");
     app.command(MenuGroup+two);
@@ -72,6 +90,10 @@ static void simulate() {
     REQUIRE(screens.last[L"one"]==tmp/L"c.png" && screens.last[L"two"]==tmp/L"d.png");
     app.command(MenuGroup+empty);
     REQUIRE(app.album().active==one && screens.last[L"one"]==tmp/L"c.png");
+    app.pause();
+    app.alerted=false;
+    app.resumeOnLogin();
+    REQUIRE(app.playing && app.alerted && screens.last[L"one"]==tmp/L"c.png");
     app.receive(WM_TIMER,SlideTimer,0);
     REQUIRE(screens.last[L"one"]==tmp/L"a.png");
     app.command(Pause);
@@ -93,7 +115,10 @@ static void simulate() {
     for (auto& file:app.pools[All]) REQUIRE(fs::remove(tmp/file));
     app.refresh(false);
     REQUIRE(!app.playing && screens.last[L"one"]==tmp/L"c.png");
+    app.resumeOnLogin();
+    REQUIRE(!app.playing && screens.last[L"one"]==tmp/L"c.png");
     REQUIRE(fs::remove(tmp));
+    std::cout << "Login resume, deferred first tick, empty group and missing files passed\n";
     std::cout << "Switch, resume, timer, pause, failure rollback, inbox and removal passed\n";
 }
 static void checkView(int argc,wchar_t** argv) {
