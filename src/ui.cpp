@@ -133,7 +133,7 @@ void App::paint(HDC dest,int pixelW,int pixelH) {
     c.box(-1,-1,railW+1,h+2,0,rail);
     c.logo(22,22);
     c.label(chinese()?L"景序":L"StillTray",76,17,133,32,22,snow,true);
-    c.label(chinese()?L"S T I L L T R A Y":L"LOCAL WALLPAPERS",77,47,137,18,10,hint,true);
+    c.label(chinese()?L"S T I L L T R A Y":L"STILL WALLPAPERS",77,47,137,18,10,hint,true);
     c.label(tr(L"图库",L"LIBRARY"),26,88,148,22,12,hint,true);
     auto row=[&](int i,int y) {
         bool current=i==view;
@@ -186,9 +186,11 @@ void App::paint(HDC dest,int pixelW,int pixelH) {
     Str folder=state.root.empty()?tr(L"本地图库",L"Local library"):fs::path(state.root).filename().wstring();
     if (folder.empty()) folder=state.root;
     c.glyph(0xe8b7,left-9,18,34,16,muted);
-    c.label(folder,left+30,18,bodyW-246,34,13,muted);
-    int folderW=chinese()?118:150;
-    c.button(Choose,right-folderW-44,17,folderW,36,0xe8da,
+    int folderW=chinese()?118:150, importW=chinese()?112:148;
+    int importX=right-folderW-importW-52;
+    c.label(folder,left+30,18,importX-left-42,34,13,muted);
+    c.button(ImportMenu,importX,17,importW,36,0xe896,tr(L"导入分组",L"Import groups"));
+    c.button(state.albums.size()>1?LibraryMenu:Choose,right-folderW-44,17,folderW,36,0xe8da,
              state.root.empty()?tr(L"选择文件夹",L"Choose folder"):tr(L"切换图库",L"Change folder"));
     c.button(Settings,right-36,17,36,36,0xe713,L"",false,true,true);
     c.box(left,69,bodyW,1,0,cloud);
@@ -233,7 +235,7 @@ void App::paint(HDC dest,int pixelW,int pixelH) {
             if (it==cache.end() && hwnd && !pending.contains(name)) {
                 loader.start(hwnd);
                 pending.insert(name);
-                loader.request(fs::path(state.root)/name,generation);
+                loader.request(fs::path(state.root)/name,name,generation);
             }
             c.glyph(0xeb9f,x+tileW/2-18,y+tileH/2-25,36,22,0x88a899);
             if (it!=cache.end()) c.label(name,x+10,y+tileH/2+11,tileW-20,21,12,muted,false,center);
@@ -274,8 +276,8 @@ void App::paint(HDC dest,int pixelW,int pixelH) {
             view==All?tr(L"还没有图片",L"No supported pictures"):
             tr(L"给这个分组添加图片",L"Add pictures to this group");
         c.label(headline,left+5,cy-25,bodyW-10,36,22,dark,true,center);
-        Str sub=(first||view==All)?tr(L"支持 JPG、PNG、BMP，原图保留在原来的位置。",
-            L"JPG, PNG and BMP. Your original files stay where they are."):
+        Str sub=(first||view==All)?tr(L"已有分类？用「导入分组」读取子文件夹或 CSV 清单。",
+            L"Already organized? Import groups from folders or a CSV list."):
             view==Inbox?tr(L"新添加的图片会出现在这里。",L"New pictures will appear here."):
             tr(L"在「全部图片」中选择图片，再点击「加入分组」。",
                L"Select pictures in All pictures, then choose Add to group.");
@@ -290,7 +292,7 @@ void App::paint(HDC dest,int pixelW,int pixelH) {
     c.box(railW,h-55,w-railW,56,0,snow);
     c.box(railW,h-56,w-railW,1,0,cloud);
     if (selection.empty()) {
-        Str tip=state.root.empty()?tr(L"仅在本机工作    ·    无需登录",L"On this PC only    ·    No account needed"):
+        Str tip=state.root.empty()?tr(L"原图留在原处    ·    无需登录",L"Originals stay in place    ·    No account needed"):
             tr(L"点击图片可多选     ·     Shift 连选     ·     Ctrl+A 全选",L"Click to select    ·    Shift for a range    ·    Ctrl+A for all");
         c.label(message.empty()?tip:message,left,h-55,bodyW-96,55,13,message.empty()?muted:pine,!message.empty());
         if (!files.empty()) c.button(AllSelect,right-86,h-45,86,34,0,tr(L"全选",L"Select all"),false,true,true);

@@ -8,7 +8,16 @@ Switch from landscapes to portraits in the Windows notification area. Each displ
 
 The [illustrations](tools/art.py) are examples. The app starts with an empty library on a new PC.
 
-## First run
+## Import existing groups
+
+**Import groups** is available in the development build. The public `0.1.0-preview.1` release supports manual groups. Follow the build instructions below for the new controls.
+
+- **Group by subfolder** takes a parent folder. `01 Mountains/Lake/sunrise.jpg` joins Mountains. Refresh picks up new pictures and categories while preserving group renames and manual exclusions. An explicit folder import can bring back deleted folder groups.
+- **Import a CSV list** takes a UTF-8 CSV file, then a picture root. The two can live in separate places. Include `group,path` columns, with rows such as `Mountains,01 Mountains/Lake/sunrise.jpg`. Chinese headers `分类` and `相对路径` or `NAS 相对路径` also work. Only matched pictures enter a new CSV library. Reimport to append entries. Matching group names merge and existing memberships are retained.
+
+Review the matches and skipped rows before confirming. Importing pauses playback. Use **Change folder** to return to a previous library. A Windows-readable share or mapped drive works for imports. The app reads images in place, so keep the share connected. Reading from it uses network bandwidth.
+
+## Manual groups and playback
 
 1. On Windows 10 or 11 x64, extract the ZIP and open `StillTray.exe`. Playback starts paused.
 2. Choose a local folder. A wallpaper downloader such as Wallhaven can keep saving pictures there. Each folder has its own groups, initially Landscapes and People.
@@ -20,15 +29,15 @@ The [illustrations](tools/art.py) are examples. The app starts with an empty lib
 
 - The settings menu offers a rotation interval, shuffle and optional `Ctrl+Alt+1` through `Ctrl+Alt+9` shortcuts for the first nine custom groups. Group numbers follow the order in the sidebar.
 - Click multiple thumbnails, Shift-click a range, or use Ctrl+A. Enter adds the selection to a group. Delete removes the selection from the current custom group. Original files stay on disk.
-- Newly downloaded files appear in **Ungrouped**. Press F5 to rescan. Right-click a group to rename or remove it.
+- New files in a manual library appear in **Ungrouped**. Press F5 to rescan. Right-click a group to rename or remove it.
 - **Restore previous pictures** tries to restore the static images from before this session. Use it before quitting, with the original files and displays still available. Quitting keeps the current wallpaper.
 - `StillTray.exe --resume` starts in the tray and schedules the next change in the last group after one interval. An unavailable group stays paused. To enable this at login, register the command with Windows. `StillTray.exe --tray` starts paused in the tray. `StillTray.exe --quit` closes a running instance.
 
 ## Local data and limits
 
-StillTray reads JPG, JPEG, PNG and BMP files directly inside the selected folder. It skips subfolders, reparse points, network drives, hidden files and offline placeholders. New files are grouped manually. A renamed file needs to be assigned again. Replacing a file under the same name retains its groups.
+StillTray reads JPG, JPEG, PNG and BMP. A manual library scans the top level locally. Imports support up to 32 directory levels, 64 custom groups and lists up to 32 MiB. Reparse points, hidden files and offline placeholders are skipped. Manual memberships use relative paths. The first confirmed import upgrades the settings file. Back up the original before importing if you plan to return to the public preview.
 
-The app has no network requirement, updater, telemetry, classification model or startup registration. Thumbnail buffers are released on close to tray. `%LOCALAPPDATA%\StillTray\state.txt` holds folder paths, file names, group membership, playback positions and preferences. Exit before backing it up or deleting it. Keep that file out of public reports.
+Local folders work offline. The app contains no updater, telemetry, classification model or automatic startup registration. Thumbnail buffers are released on close to tray. `%LOCALAPPDATA%\StillTray\state.txt` holds folder paths, file names, group membership, playback positions and preferences. Exit before backing it up or deleting it. Keep that file out of public reports.
 
 This preview is unsigned. The release includes SHA-256 checksums. To build from source, use Visual Studio 2022 with Desktop development with C++, the Windows SDK and CMake 3.21 or later.
 

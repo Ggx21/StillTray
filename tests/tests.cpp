@@ -7,6 +7,8 @@ using namespace st;
 static int checks;
 #define CHECK(x) do { ++checks; if (!(x)) throw std::runtime_error(#x); } while (false)
 
+#include "imports.hpp"
+
 struct Mock : Desktop {
     Snapshot live = {{L"L", L"left.jpg"},{L"R", L"right.jpg"}};
     List monitors() override { return {L"L",L"R"}; }
@@ -98,9 +100,12 @@ int wmain(int argc, wchar_t** argv) {
     int rc=0;
     try {
         run();
+        testImports();
         std::cout << checks << " checks passed\n";
         // Optional smoke test. No setter is called on a real display.
-        if (argc > 1) {
+        if (argc==4 && Str(argv[1])==L"--compare-imports") {
+            compareImports(argv[2],argv[3]);
+        } else if (argc > 1) {
             WinDesktop desktop;
             auto ids=desktop.monitors();
             std::cout << "Connected monitors: " << ids.size() << '\n';

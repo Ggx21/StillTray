@@ -7,7 +7,9 @@ Build from the [English guide](README.en.md) or [中文说明](README.md). Windo
 | Path | What to change |
 | --- | --- |
 | `src/library.cpp` | Groups, per-folder settings, rotation order, rollback and restore |
-| `src/platform.cpp` | Windows Imaging Component decoding, local folder scan and the desktop wallpaper interface |
+| `src/platform.cpp` | Windows Imaging Component decoding, directory scanning and the desktop wallpaper interface |
+| `src/import.cpp` | CSV validation, folder grouping, matching and previews |
+| `tests/imports.hpp` | Group import, nested paths, exclusions and state compatibility |
 | `src/main.cpp` | Event loop, tray menu, folder notifications, keyboard shortcuts and thumbnail worker |
 | `src/ui.cpp` | Drawing and click targets in logical pixels |
 | `tests/tests.cpp` | File handling, the rotation planner, simulated displays and optional read-only diagnostics |
@@ -24,6 +26,8 @@ Optional checks for a local Windows session:
 ```
 
 This diagnostic enumerates connected displays and decodes pictures, reporting only counts. Pass a state file as the second argument to verify the group sizes for that exact folder.
+
+For a gallery whose folder names correspond to its CSV categories, run `StillTrayTests.exe --compare-imports <root> <list.csv>`. It compares the two sets of group memberships and checks repeat imports. The comparison uses directory entries, so empty test files work. The CSV and gallery contents stay private.
 
 To recreate the sample library and previews, run these commands from the repository root. Python with Pillow is only needed to draw the sample scenes and icon.
 

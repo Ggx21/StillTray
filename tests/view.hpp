@@ -45,12 +45,85 @@ struct ScreenPair : Desktop {
         return true;
     }
 };
+static void simulateImports(const fs::path& tmp) {
+    auto root=tmp/L"Grouped";
+    auto land=root/L"01 山水";
+    auto city=root/L"02 城市";
+    REQUIRE(fs::create_directories(land/L"lake"));
+    REQUIRE(fs::create_directories(city));
+    std::uint32_t p=0xff993311;
+    for (auto f:{root/L"unlisted.png",land/L"one.png",land/L"lake"/L"one.png",
+                 land/L"other.png",city/L"one.png"}) REQUIRE(savePNG(f,1,1,&p));
+    App app;
+    ScreenPair pair;
+    app.mock=&pair;
+    app.alerted=true;
+    app.state.root=tmp.wstring();
+    int original=app.album().add(L"Keep");
+    app.album().active=original;
+    app.album().decks[original].files={L"a.png",L"b.png"};
+    app.album().decks[original].history={L"a.png"};
+    app.refresh(false);
+    app.resumeOnLogin();
+    REQUIRE(app.playing && pair.last.empty());
+    auto before=serialize(app.state);
+    auto manifest=parseCSV("分类,NAS 相对路径\n山水,01 山水/one.png\n山水,01 山水/lake/one.png\n城市,02 城市/one.png");
+    auto files=scanLibrary(root.wstring(),{},&manifest);
+    REQUIRE(files && files->size()==3);
+    auto preview=byManifest({},*files,manifest);
+    REQUIRE(preview.ready() && preview.created==2 && serialize(app.state)==before);
+    REQUIRE(!app.commitImport(root.wstring(),{},*files) && serialize(app.state)==before);
+    REQUIRE(app.commitImport(root.wstring(),preview,*files));
+    REQUIRE(!app.playing && pair.last.empty() && app.view==First);
+    app.command(Refresh);
+    REQUIRE(app.pools[All].size()==3 && app.pools[First].size()==2);
+    REQUIRE(app.state.albums.at(tmp.wstring()).decks[original].history==List{L"a.png"});
+    app.command(Play);
+    REQUIRE(app.playing && pair.last[L"one"]==land/L"lake"/L"one.png");
+    REQUIRE(pair.last[L"two"]==land/L"one.png");
+    app.command(MenuGroup+First+1);
+    REQUIRE(pair.last[L"one"]==city/L"one.png" && pair.last[L"two"]==city/L"one.png");
+    app.switchView(First);
+    app.click({Zone::Tile,0},false);
+    app.command(Unassign);
+    app.command(Refresh);
+    REQUIRE(app.pools[Inbox].size()==1 && app.pools[All].size()==3);
+    auto saved=tmp/L"import-test.txt";
+    REQUIRE(writeState(saved,app.state));
+    State reopened;
+    REQUIRE(readState(saved,reopened) && serialize(reopened)==serialize(app.state));
+    REQUIRE(scanLibrary(root.wstring(),reopened.album())==files);
+    REQUIRE(fs::remove(saved));
+    auto nested=scan(root.wstring(),Layout::Folders);
+    REQUIRE(nested && nested->size()==5);
+    auto folderPreview=byFolder(app.album(),*nested);
+    REQUIRE(folderPreview.ready() && folderPreview.created==0);
+    REQUIRE(app.commitImport(root.wstring(),folderPreview,*nested));
+    REQUIRE(!app.playing && app.pools[First].size()==3);
+    app.click({Zone::Tile,0},false);
+    app.command(Unassign);
+    REQUIRE(savePNG(land/L"new.png",1,1,&p));
+    REQUIRE(fs::create_directory(root/L"03 新组"));
+    REQUIRE(savePNG(root/L"03 新组"/L"one.png",1,1,&p));
+    app.command(Refresh);
+    REQUIRE(app.pools[First].size()==3 && app.pools[Inbox].size()==2);
+    REQUIRE(app.album().decks[First+2].name==L"新组");
+    app.openLibrary(tmp.wstring());
+    REQUIRE(app.album().active==original && app.pools[original].size()==2);
+    REQUIRE(app.album().decks[original].history==List{L"a.png"});
+    app.openLibrary(root.wstring());
+    REQUIRE(app.pools[First].size()==3 && app.pools[Inbox].size()==2);
+    for (auto& path:app.pools[All]) REQUIRE(fs::remove(root/path));
+    for (auto dir:{land/L"lake",land,city,root/L"03 新组",root}) REQUIRE(fs::remove(dir));
+    std::cout<<"Scoped CSV, nested paths, duplicate basenames, import pause, edit, refresh and library switching passed\n";
+}
 static void simulate() {
     auto tmp=fs::temp_directory_path()/(L"StillTray-session-"+std::to_wstring(GetCurrentProcessId()));
     REQUIRE(fs::create_directory(tmp));
     std::uint32_t p=0xff224466;
     for (auto file:{L"a.png",L"b.png",L"c.png",L"d.png",L"e.png",L"f.png"})
         REQUIRE(savePNG(tmp/file,1,1,&p));
+    simulateImports(tmp);
     ScreenPair screens;
     App app;
     app.mock=&screens;
@@ -129,6 +202,9 @@ static void checkView(int argc,wchar_t** argv) {
         return {};
     };
     render(app,920,565,1,frame(L"-empty"));
+    REQUIRE(std::any_of(app.hits.begin(),app.hits.end(),[](const Hit& hit){
+        return hit.action==Target{Zone::Command,ImportMenu};
+    }));
     Album a;
     int landscapes=a.add(tr(L"风景",L"Landscapes"));
     int evening=a.add(tr(L"日落",L"Sunsets"));

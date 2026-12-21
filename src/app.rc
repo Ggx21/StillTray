@@ -24,11 +24,11 @@ BEGIN
   BEGIN
     VALUE "CompanyName", "StillTray contributors"
     VALUE "FileDescription", "StillTray | 景序"
-    VALUE "FileVersion", "0.1.0-preview.1+login"
+    VALUE "FileVersion", "0.1.0-preview.1+import"
     VALUE "InternalName", "StillTray"
     VALUE "OriginalFilename", "StillTray.exe"
     VALUE "ProductName", "StillTray"
-    VALUE "ProductVersion", "0.1.0-preview.1+login"
+    VALUE "ProductVersion", "0.1.0-preview.1+import"
     VALUE "LegalCopyright", "Copyright (c) 2026 StillTray contributors"
   END
  END

@@ -1,3 +1,10 @@
+# Unreleased
+
+- Preview and import groups from subfolders or a UTF-8 CSV file, including Windows-readable network shares.
+- Remember relative paths across galleries, keep manual edits on refresh and recognize new subfolders.
+- Read existing settings and use format 2 after the first import. Back up format 1 settings before importing if you need to downgrade.
+- Start with `--resume` to schedule the first slide after one interval at login.
+
 # 0.1.0-preview.1
 
 First public Windows x64 preview.

@@ -1,5 +1,6 @@
 #pragma once
 #include "platform.hpp"
+#include "import.hpp"
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -13,7 +14,8 @@ constexpr UINT HotkeyBase = 70;
 enum Command {
     Nothing, Choose, Settings, Add, Rename, Remove, Assign, Unassign, Clear,
     Play, Next, Pause, AllSelect, Show, Restore, Exit, Shuffle, Keys,
-    Refresh, Info, More, MenuGroup=100, MenuAdd=200, MenuMinutes=300
+    Refresh, Info, More, ImportMenu, ImportFolders, ImportCSV, LibraryMenu,
+    MenuGroup=100, MenuAdd=200, MenuMinutes=300, MenuLibrary=400
 };
 enum class Zone { Command, Group, Tile };
 struct Target {
@@ -30,12 +32,13 @@ struct Thumb {
 class Loader {
     std::mutex mutex;
     std::condition_variable wake;
-    std::deque<std::pair<fs::path,unsigned>> queue;
+    struct Job { fs::path file; Str key; unsigned generation; };
+    std::deque<Job> queue;
     std::thread worker;
     bool done = false;
 public:
     void start(HWND hwnd);
-    void request(const fs::path& path, unsigned generation);
+    void request(const fs::path& path, const Str& key, unsigned generation);
     void clear();
     void stop();
     ~Loader() { stop(); }
@@ -54,7 +57,7 @@ struct App {
     int columns = 3, rowH = 178, anchor = -1, focus = -1;
     Names selection;
     bool playing = false, alerted = false, loaded = false, available = false;
-    bool trayAdded = false, warnedSave = false;
+    bool trayAdded = false, warnedSave = false, importing = false;
 #ifdef STILLTRAY_REVIEW
     Desktop* mock = nullptr;
 #endif
@@ -80,6 +83,9 @@ struct App {
     void watch(bool start);
     void clearImages();
     void refresh(bool dropCache);
+    void importGroups(bool csv);
+    bool commitImport(const Str& folder, ImportPlan plan, const List& files);
+    void openLibrary(Str folder);
     void switchView(int i);
     void shortcuts(bool enable);
     void pause();

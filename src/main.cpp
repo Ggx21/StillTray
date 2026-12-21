@@ -20,10 +20,10 @@ void Loader::start(HWND target) {
             std::unique_lock lock(mutex);
             wake.wait(lock,[&]{ return done || !queue.empty(); });
             if (done) break;
-            auto [file,gen]=std::move(queue.front());
+            auto [file,key,gen]=std::move(queue.front());
             queue.pop_front();
             lock.unlock();
-            auto value = std::make_unique<Thumb>(Thumb{file.filename().wstring(),gen,{}});
+            auto value = std::make_unique<Thumb>(Thumb{std::move(key),gen,{}});
             decode(file,&value->pixels);
             if (PostMessageW(target,ImageReady,0,reinterpret_cast<LPARAM>(value.get())))
                 value.release();
@@ -31,9 +31,9 @@ void Loader::start(HWND target) {
         CoUninitialize();
     });
 }
-void Loader::request(const fs::path& file, unsigned gen) {
+void Loader::request(const fs::path& file, const Str& key, unsigned gen) {
     std::lock_guard lock(mutex);
-    queue.emplace_back(file,gen);
+    queue.push_back({file,key,gen});
     wake.notify_one();
 }
 void Loader::clear() {
@@ -114,9 +114,9 @@ void App::watch(bool start) {
         FindCloseChangeNotification(change);
         change=INVALID_HANDLE_VALUE;
     }
-    if (!start || state.root.empty() || !available) return;
-    change=FindFirstChangeNotificationW(state.root.c_str(),FALSE,
-            FILE_NOTIFY_CHANGE_FILE_NAME|FILE_NOTIFY_CHANGE_LAST_WRITE);
+    if (!start || !hwnd || state.root.empty() || !available) return;
+    change=FindFirstChangeNotificationW(state.root.c_str(),album().layout!=Layout::Flat,
+            FILE_NOTIFY_CHANGE_FILE_NAME|FILE_NOTIFY_CHANGE_DIR_NAME|FILE_NOTIFY_CHANGE_LAST_WRITE);
     if (change!=INVALID_HANDLE_VALUE)
         RegisterWaitForSingleObject(&wait,change,changed,hwnd,INFINITE,WT_EXECUTEONLYONCE);
 }
@@ -129,9 +129,13 @@ void App::clearImages() {
 }
 void App::refresh(bool dropCache) {
     if (dropCache) clearImages();
-    auto names=scan(state.root);
+    auto names=scanLibrary(state.root,album());
     available=names.has_value();
-    pools=album().contents(names?*names:List{});
+    if (names && discover(album(),*names)) {
+        shortcuts(state.shortcuts);
+        save();
+    }
+    pools=names?album().contents(*names):album().contents({});
     if (!album().valid(view)) view=All;
     Names stillHere(pools[view].begin(),pools[view].end());
     std::erase_if(selection,[&](const Str& x){return !stillHere.contains(x);});
@@ -268,43 +272,137 @@ static INT_PTR CALLBACK promptProc(HWND w,UINT m,WPARAM wp,LPARAM lp) {
     return FALSE;
 }
 
+static Str knownRoot(const State& state, const Str& path) {
+    for (const auto& [key,album]:state.albums)
+        if (CompareStringOrdinal(key.c_str(),-1,path.c_str(),-1,TRUE)==CSTR_EQUAL) return key;
+    return path;
+}
+void App::openLibrary(Str folder) {
+    if (folder.empty()) return;
+    folder=knownRoot(state,folder);
+    if (folder==state.root) {
+        refresh(true); watch(true); return;
+    }
+    auto it=state.albums.find(folder);
+    bool fresh=it==state.albums.end();
+    auto names=fresh?scan(folder):scanLibrary(folder,it->second);
+    if (!names) {
+        notice(tr(L"无法访问图库。新建共享图库请用「导入分组」。",
+                  L"Cannot open folder. Use Import groups for a new network share."));
+        return;
+    }
+    pause(); watch(false);
+    state.root=folder;
+    state.albums.erase(L"");
+    if (fresh) {
+        album().add(tr(L"风景",L"Landscapes"));
+        album().add(tr(L"人物",L"People"));
+    }
+    side=std::max(0,(album().active-First-1)*44);
+    switchView(album().active);
+    clearImages();
+    discover(album(),*names);
+    pools=album().contents(*names);
+    available=true;
+    shortcuts(state.shortcuts);
+    tray(); watch(true); save();
+}
+bool App::commitImport(const Str& folder, ImportPlan plan, const List& files) {
+    if (!plan.ready() || plan.counts.empty() || !validRoot(folder,true)) return false;
+    State draft=state;
+    int first=plan.counts.begin()->first;
+    if (!draft.albums.contains(folder)) plan.album.active=first;
+    draft.root=folder;
+    draft.albums.erase(L"");
+    draft.album()=std::move(plan.album);
+#ifndef STILLTRAY_REVIEW
+    if (!loaded || !writeState(settings,draft)) return false;
+#endif
+    pause(); watch(false); clearImages();
+    state=std::move(draft);
+    available=true;
+    pools=album().contents(files);
+    side=std::max(0,(first-First-1)*44);
+    switchView(first);
+    shortcuts(state.shortcuts);
+    tray(); watch(true);
+    notice(tr(L"已导入分组。点击「播放这组」开始。",L"Groups imported. Click Play group to start."));
+    return true;
+}
+void App::importGroups(bool csv) {
+    Str previous=state.root;
+    Manifest manifest;
+    if (csv) {
+        auto path=chooseCSV(hwnd);
+        if (path.empty()) return;
+        manifest=parseCSV(readCSV(path));
+        if (!manifest.error.empty()) {
+            MessageBoxW(hwnd,manifest.error.c_str(),Product.c_str(),MB_OK|MB_ICONWARNING);
+            return;
+        }
+        previous=fs::path(path).parent_path().wstring();
+    }
+    auto title=csv?tr(L"选择清单中相对路径对应的图片根目录",L"Choose the picture folder for the paths in this CSV"):
+                   tr(L"选择包含各分类子文件夹的上一级目录",L"Choose the folder containing your category folders");
+    auto folder=knownRoot(state,chooseRoot(hwnd,previous,title));
+    if (folder.empty()) return;
+    const auto it=state.albums.find(folder);
+    Album base;
+    if (it!=state.albums.end()) {
+        base=it->second;
+        if (csv && base.layout==Layout::Flat) base.keepRoot=true;
+    }
+    auto cursor=SetCursor(LoadCursorW(nullptr,IDC_WAIT));
+    auto files=csv?scanLibrary(folder,base,&manifest):scan(folder,Layout::Folders);
+    SetCursor(cursor);
+    if (!files) {
+        MessageBoxW(hwnd,tr(L"无法读取图片目录，请检查路径、共享连接和访问权限。",
+            L"Cannot read the picture folder. Check the path, share and permissions.").c_str(),
+            Product.c_str(),MB_OK|MB_ICONWARNING);
+        return;
+    }
+    auto plan=csv?byManifest(base,*files,manifest):byFolder(base,*files);
+    auto preview=describe(plan);
+    if (!plan.ready()) {
+        MessageBoxW(hwnd,preview.c_str(),Product.c_str(),MB_OK|MB_ICONWARNING);
+        return;
+    }
+    preview+=L"\n\n"+folder+L"\n";
+    preview+=csv?tr(L"按清单合并同名分组。",L"Merge the listed pictures into groups by name."):
+                 tr(L"按子文件夹分组，刷新时自动加入新图。",L"Group by subfolder and add new pictures on refresh.");
+    preview+=tr(L"\n保留已有分组，不复制原图。导入后暂停播放。\n\n确认导入？",
+                L"\nKeep existing groups and originals in place. Playback will pause.\n\nImport groups?");
+    if (!confirm(preview)) return;
+    if (!commitImport(folder,std::move(plan),*files))
+        MessageBoxW(hwnd,tr(L"未能保存导入结果，原有图库保持不变。请检查设置目录的写入权限和空间。",
+            L"Could not save the import. Your library is unchanged. Check permissions and disk space.").c_str(),
+            Product.c_str(),MB_OK|MB_ICONERROR);
+}
 void App::command(int id) {
-    if (!id) return;
+    if (!id || importing) return;
     message.clear();
-    if (id>=MenuMinutes && id<MenuMinutes+int(std::size(Minutes))) {
+    if (id>=MenuLibrary && id<MenuLibrary+int(state.albums.size())) {
+        openLibrary(std::next(state.albums.begin(),id-MenuLibrary)->first);
+    } else if (id>=MenuMinutes && id<MenuMinutes+int(std::size(Minutes))) {
         state.minutes=Minutes[id-MenuMinutes];
         if (playing) startTimer();
         save();
     } else if (id>=MenuAdd && id<MenuAdd+int(album().decks.size())) {
         auto& deck=album().decks[id-MenuAdd];
-        deck.files.insert(selection.begin(),selection.end());
+        for (const auto& name:selection) deck.include(name);
         auto text=tr(L"已加入  ·  ",L"Added to  ·  ")+deck.name;
         selection.clear();
         refresh(false); save(); notice(text);
     } else if (id>=MenuGroup && id<MenuGroup+int(album().decks.size())) {
         play(id-MenuGroup,true);
     } else switch (id) {
-    case Choose: {
-        auto folder=chooseRoot(hwnd,state.root);
-        if (folder.empty()) break;
-        if (!scan(folder)) {
-            notice(tr(L"请选择可访问的本地文件夹，避开网盘、链接和网络盘。",
-                      L"Choose an accessible local folder, without junctions or network drives."));
-            break;
-        }
-        if (folder!=state.root) {
-            pause(); watch(false);
-            state.root=folder;
-            if (!state.albums.contains(folder)) {
-                album().add(tr(L"风景",L"Landscapes"));
-                album().add(tr(L"人物",L"People"));
-            }
-            side=0;
-            switchView(All);
-            shortcuts(state.shortcuts);
-        }
-        refresh(true); watch(true); save(); break;
-    }
+    case Choose: openLibrary(chooseRoot(hwnd,state.root)); break;
+    case ImportFolders:
+    case ImportCSV:
+        importing=true;
+        importGroups(id==ImportCSV);
+        importing=false;
+        break;
     case Add:
     case Rename: {
         if (state.root.empty()) { command(Choose); break; }
@@ -340,7 +438,7 @@ void App::command(int id) {
     }
     case Unassign:
         if (view>=First && !selection.empty()) {
-            for (auto& s:selection) album().decks[view].files.erase(s);
+            for (auto& s:selection) album().decks[view].exclude(s);
             selection.clear();
             refresh(false); save();
             notice(tr(L"已移出分组，原图保留。",L"Removed from this group. Originals kept."));
@@ -367,8 +465,8 @@ void App::command(int id) {
     case Refresh: refresh(true); watch(true); break;
     case Info:
         MessageBoxW(hwnd,tr(
-            L"景序   ·   StillTray 0.1.0-preview.1+login\n\n在左侧选组浏览。点击缩略图可多选，按住 Shift 连选，Ctrl+A 全选。按 F5 刷新。\n\n播放时关闭窗口会收进托盘。右键托盘图标可切换分组、暂停或退出。热键对应前 9 个自建分组，删除或切换图库后编号会变化。\n\n设置保存在 %LOCALAPPDATA%\\StillTray。\nMIT License  ·  Ggx21 / StillTray",
-            L"StillTray 0.1.0-preview.1+login\n\nBrowse groups on the left. Click to select multiple pictures, Shift for a range, Ctrl+A for all. F5 refreshes the folder.\n\nClose to the tray. Right-click the tray icon to switch groups, pause, or quit. Hotkeys follow the first nine custom groups in order.\n\nSettings in %LOCALAPPDATA%\\StillTray.\nMIT License  ·  Ggx21 / StillTray").c_str(),Product.c_str(),MB_OK);
+            L"景序   ·   StillTray 0.1.0-preview.1+import\n\n点「导入分组」可按子文件夹建组，或读取 CSV 的分类和相对路径。\n\n在左侧选组浏览。点击缩略图可多选，按住 Shift 连选，Ctrl+A 全选。按 F5 刷新。\n\n播放时关闭窗口会收进托盘。右键托盘图标可切换分组、暂停或退出。热键对应前 9 个自建分组，删除或切换图库后编号会变化。\n\n设置保存在 %LOCALAPPDATA%\\StillTray。\nMIT License  ·  Ggx21 / StillTray",
+            L"StillTray 0.1.0-preview.1+import\n\nUse Import groups to read subfolders or a CSV list with group and path columns.\n\nBrowse groups on the left. Click to select multiple pictures, Shift for a range, Ctrl+A for all. F5 refreshes the folder.\n\nClose to the tray. Right-click the tray icon to switch groups, pause, or quit. Hotkeys follow the first nine custom groups in order.\n\nSettings in %LOCALAPPDATA%\\StillTray.\nMIT License  ·  Ggx21 / StillTray").c_str(),Product.c_str(),MB_OK);
         break;
     case Exit: DestroyWindow(hwnd); return;
     default: break;
@@ -382,7 +480,19 @@ static void item(HMENU m, int id, Str text, bool enabled=true, bool check=false)
 static void sep(HMENU m) { AppendMenuW(m,MF_SEPARATOR,0,nullptr); }
 void App::showMenu(int menu,POINT pt) {
     HMENU root=CreatePopupMenu();
-    if (menu==Assign) {
+    if (menu==ImportMenu) {
+        item(root,ImportFolders,tr(L"按子文件夹分组…",L"Group by subfolder…"));
+        item(root,ImportCSV,tr(L"从 CSV 清单导入…",L"Import a CSV list…"));
+    } else if (menu==LibraryMenu) {
+        item(root,Choose,tr(L"选择本地文件夹…\tCtrl+O",L"Choose local folder…\tCtrl+O"));
+        sep(root);
+        int index=MenuLibrary;
+        for (const auto& entry:state.albums) {
+            if (!entry.first.empty())
+                item(root,index,quoteMenu(entry.first),true,entry.first==state.root);
+            ++index;
+        }
+    } else if (menu==Assign) {
         for (int i=First; album().valid(i); ++i) item(root,MenuAdd+i,quoteMenu(title(i)));
         if (album().valid(First)) sep(root);
         item(root,Add,tr(L"新建分组并加入…",L"Add to a new group…"));
@@ -505,7 +615,7 @@ void App::click(Target t, bool shift) {
         }
         message.clear(); redraw(); return;
     }
-    if (t.id==Settings || t.id==Assign || t.id==More) {
+    if (t.id==Settings || t.id==Assign || t.id==More || t.id==ImportMenu || t.id==LibraryMenu) {
         POINT p{};
         GetCursorPos(&p);
         showMenu(t.id,p);
@@ -630,6 +740,7 @@ LRESULT App::receive(UINT m,WPARAM wp,LPARAM lp) {
         }
         return 0;
     case WM_TIMER:
+        if (importing && (wp==SlideTimer || wp==ChangeTimer)) return 0;
         if (wp==SlideTimer && playing) {
             refresh(false);
             if (playing) play(album().active,false);
@@ -640,9 +751,10 @@ LRESULT App::receive(UINT m,WPARAM wp,LPARAM lp) {
         }
         return 0;
     case WM_HOTKEY:
-        if (registered.contains(int(wp)-HotkeyBase)) play(int(wp)-HotkeyBase,true);
+        if (!importing && registered.contains(int(wp)-HotkeyBase)) play(int(wp)-HotkeyBase,true);
         return 0;
     case TrayEvent:
+        if (importing) return 0;
         if (lp==WM_RBUTTONUP || lp==WM_CONTEXTMENU) {
             POINT pt; GetCursorPos(&pt); showMenu(Nothing,pt);
         } else if (lp==WM_LBUTTONUP) show();

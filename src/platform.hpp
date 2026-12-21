@@ -19,8 +19,18 @@ public:
     bool set(const Str& id, const Str& path) override;
 };
 fs::path statePath();
-Str chooseRoot(HWND parent, const Str& previous);
-std::optional<List> scan(const Str& root);
+Str chooseRoot(HWND parent, const Str& previous, const Str& title = {});
+Str chooseCSV(HWND parent);
+struct ByPath {
+    bool operator()(const Str& a,const Str& b) const {
+        return CompareStringOrdinal(a.c_str(),-1,b.c_str(),-1,TRUE)==CSTR_LESS_THAN;
+    }
+};
+struct ScanFilter {
+    std::set<Str,ByPath> names;
+    bool keepRoot=false;
+};
+std::optional<List> scan(const Str& root, Layout layout = Layout::Flat, const ScanFilter* filter=nullptr);
 struct Pixels {
     unsigned w = 0, h = 0;
     std::vector<std::uint32_t> data;

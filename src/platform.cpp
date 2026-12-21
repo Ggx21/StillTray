@@ -39,13 +39,17 @@ fs::path statePath() {
     CoTaskMemFree(folder);
     return result;
 }
-Str chooseRoot(HWND parent, const Str& previous) {
+static Str choose(HWND parent, const Str& previous, const Str& title, bool csv) {
     Ptr<IFileOpenDialog> dialog;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog,nullptr,CLSCTX_INPROC_SERVER,
                                 IID_PPV_ARGS(&dialog)))) return {};
-    dialog->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST |
-                       FOS_DONTADDTORECENT | FOS_NOCHANGEDIR);
-    dialog->SetTitle(tr(L"选择本地图片文件夹",L"Choose a local picture folder").c_str());
+    dialog->SetOptions((csv ? FOS_FILEMUSTEXIST : FOS_PICKFOLDERS) |
+                       FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_DONTADDTORECENT | FOS_NOCHANGEDIR);
+    if (csv) {
+        const COMDLG_FILTERSPEC filter{L"CSV (*.csv)", L"*.csv"};
+        dialog->SetFileTypes(1,&filter);
+    }
+    dialog->SetTitle(title.c_str());
     Ptr<IShellItem> item;
     if (!previous.empty() && SUCCEEDED(SHCreateItemFromParsingName(
             previous.c_str(),nullptr,IID_PPV_ARGS(&item)))) dialog->SetFolder(item.Get());
@@ -57,39 +61,66 @@ Str chooseRoot(HWND parent, const Str& previous) {
     CoTaskMemFree(s);
     return result;
 }
+Str chooseRoot(HWND parent, const Str& previous, const Str& title) {
+    return choose(parent,previous,title.empty()?tr(L"选择本地图片文件夹",L"Choose a local picture folder"):title,false);
+}
+Str chooseCSV(HWND parent) {
+    return choose(parent,{},tr(L"选择壁纸清单（UTF-8 CSV）",L"Choose a wallpaper list (UTF-8 CSV)"),true);
+}
 static bool ordinary(DWORD attr) {
     constexpr DWORD skipped = FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_OFFLINE |
         FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_DIRECTORY |
         FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS | FILE_ATTRIBUTE_RECALL_ON_OPEN;
     return attr != INVALID_FILE_ATTRIBUTES && (attr & skipped) == 0;
 }
-std::optional<List> scan(const Str& root) {
+std::optional<List> scan(const Str& root, Layout layout, const ScanFilter* filter) {
+    const bool recursive=layout!=Layout::Flat;
+    if (!validRoot(root,recursive)) return {};
     fs::path folder(root);
-    if (root.size() < 3 || root[1] != L':' || !folder.is_absolute()) return {};
-    const auto drive = GetDriveTypeW(folder.root_path().c_str());
-    if (drive != DRIVE_FIXED && drive != DRIVE_REMOVABLE && drive != DRIVE_RAMDISK) return {};
-    auto path = folder.root_path();
+    bool share=root.starts_with(L"\\\\");
+    if (!share) {
+        const auto drive=GetDriveTypeW(folder.root_path().c_str());
+        if (drive!=DRIVE_FIXED && drive!=DRIVE_REMOVABLE && drive!=DRIVE_RAMDISK &&
+            !(recursive && drive==DRIVE_REMOTE)) return {};
+    }
+    auto path=folder.root_path();
     for (auto& part : folder.relative_path()) {
-        path /= part;
-        DWORD flags = GetFileAttributesW(path.c_str());
-        if (flags == INVALID_FILE_ATTRIBUTES || (flags & FILE_ATTRIBUTE_REPARSE_POINT) ||
+        path/=part;
+        // GetFileAttributes is not supported on the share itself.
+        if (share) { share=false; continue; }
+        DWORD flags=GetFileAttributesW(path.c_str());
+        if (flags==INVALID_FILE_ATTRIBUTES || (flags & FILE_ATTRIBUTE_REPARSE_POINT) ||
             !(flags & FILE_ATTRIBUTE_DIRECTORY)) return {};
     }
-    WIN32_FIND_DATAW f{};
-    List files;
-    HANDLE search = FindFirstFileExW((folder/L"*").c_str(),FindExInfoBasic,&f,
-                                    FindExSearchNameMatch,nullptr,0);
-    if (search == INVALID_HANDLE_VALUE) {
-        if (GetLastError() == ERROR_FILE_NOT_FOUND) return List{};
-        return {};
+    List files, pending{L""};
+    while (!pending.empty()) {
+        auto prefix=std::move(pending.back());
+        pending.pop_back();
+        WIN32_FIND_DATAW f{};
+        HANDLE search=FindFirstFileExW((folder/(prefix+L"*")).c_str(),FindExInfoBasic,&f,
+                                       FindExSearchNameMatch,nullptr,0);
+        if (search==INVALID_HANDLE_VALUE) {
+            auto err=GetLastError();
+            if (err==ERROR_FILE_NOT_FOUND || (!prefix.empty() &&
+                (err==ERROR_ACCESS_DENIED || err==ERROR_PATH_NOT_FOUND))) continue;
+            return {};
+        }
+        do {
+            DWORD flags=f.dwFileAttributes;
+            if (ordinary(flags) && pictureName(f.cFileName)) {
+                if (!filter || (prefix.empty() && filter->keepRoot) || filter->names.contains(prefix+f.cFileName))
+                    files.push_back(prefix+f.cFileName);
+            }
+            else if (recursive && (flags & FILE_ATTRIBUTE_DIRECTORY) &&
+                     ordinary(flags & ~FILE_ATTRIBUTE_DIRECTORY) && pathComponent(f.cFileName) &&
+                     std::count(prefix.begin(),prefix.end(),L'\\')<32 &&
+                     (!filter || filter->names.contains(prefix+f.cFileName+L"\\")))
+                pending.push_back(prefix+f.cFileName+L"\\");
+        } while (FindNextFileW(search,&f));
+        DWORD last=GetLastError();
+        FindClose(search);
+        if (last!=ERROR_NO_MORE_FILES) return {};
     }
-    do {
-        if (ordinary(f.dwFileAttributes) && pictureName(f.cFileName))
-            files.emplace_back(f.cFileName);
-    } while (FindNextFileW(search,&f));
-    DWORD last = GetLastError();
-    FindClose(search);
-    if (last != ERROR_NO_MORE_FILES) return {};
     std::sort(files.begin(),files.end(),[](const Str& a, const Str& b) {
         return CompareStringOrdinal(a.c_str(),-1,b.c_str(),-1,TRUE) == CSTR_LESS_THAN;
     });
