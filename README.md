@@ -3,7 +3,7 @@
 <h1 align="center">景序 · StillTray</h1>
 
 <p align="center">喜欢的图片放在一起，想看的那一组随时切换。</p>
-<p align="center"><a href="https://github.com/Ggx21/StillTray/releases/tag/v0.1.0-preview.1">下载 Windows x64 预览版</a> · <a href="README.en.md">English</a> · <a href="LICENSE">MIT</a> · <a href="https://github.com/Ggx21/StillTray/actions/workflows/windows.yml">构建与测试</a></p>
+<p align="center"><a href="https://github.com/Ggx21/StillTray/releases/tag/v0.1.0-preview.2">下载 Windows x64 预览版 2</a> · <a href="README.en.md">English</a> · <a href="LICENSE">MIT</a> · <a href="https://github.com/Ggx21/StillTray/actions/workflows/windows.yml">构建与测试</a></p>
 
 景序是一个 Windows 静态壁纸轮播工具。按子文件夹或 CSV 清单批量分组，也可以手动选图。右键任务栏托盘图标选择「风景」「人物」等主题，两块屏幕就能一起换到这一组。
 
@@ -13,11 +13,13 @@
 
 ## 导入已有分类
 
-分组导入已加入开发版。公开预览版 `0.1.0-preview.1` 只支持手动分组。使用新功能请按下文从源码构建。
+下载 [Windows x64 压缩包](https://github.com/Ggx21/StillTray/releases/download/v0.1.0-preview.2/StillTray-v0.1.0-preview.2-win-x64.zip)，解压后运行 `StillTray.exe`。首次启动时保持暂停。
+
+**从预览版 1 升级**时，请先退出旧版。新版可以读取原有配置。首次确认导入后配置会升级，预览版 1 无法读取新版格式。如需保留回退选项，请在导入前备份 `%LOCALAPPDATA%\StillTray\state.txt`。
 
 点窗口右上角的「导入分组」，选择图片在 Windows 中可访问的目录。本地目录、映射盘和网络共享都可以。景序会先显示匹配的图片数和分组，确认后才保存，导入完成时保持暂停。
 
-- **按子文件夹分组**。假设 `壁纸` 下有 `01 山川`、`02 城市`，选择 `壁纸` 就能得到「山川」和「城市」两组。更深层的图归到第一层的主题。根目录的图片保留在「全部图片」。刷新时会识别新图和新目录。改名、移出图片或删除分组后，普通刷新会保留这些调整。再次明确导入文件夹可以恢复已删除的目录组。
+- **按子文件夹分组**。假设 `壁纸` 下有 `01 山川`、`02 城市`，选择 `壁纸` 就能得到「山川」和「城市」两组。更深层的图归到第一层的主题。根目录的图片保留在「全部图片」。刷新时会识别新图和新目录。改名、移出图片或删除分组后，普通刷新会保留这些调整。重新导入文件夹可恢复已删除的目录组。
 - **从 CSV 清单导入**。先选 UTF-8 CSV，再选图片根目录。清单和图片可以分开放。新图库只收录清单匹配的图片。相同分组合并，已有图片和播放进度保留。更新清单后再次导入即可追加。景序会跳过找不到的图片、无效行和重复项。
 
 清单可使用「分类」和「相对路径」两列，也识别「NAS 相对路径」及英文 `group,path`。用斜线或反斜线分隔目录。如有其他列，景序会忽略。路径必须位于你选择的根目录内。
@@ -32,7 +34,7 @@
 
 ## 手动分组与播放
 
-1. 从[预览版发布页](https://github.com/Ggx21/StillTray/releases/tag/v0.1.0-preview.1)下载 Windows x64 压缩包，解压后运行 `StillTray.exe`。无需安装。首次启动保持暂停。
+1. 从[预览版发布页](https://github.com/Ggx21/StillTray/releases/tag/v0.1.0-preview.2)下载 Windows x64 压缩包，解压后运行 `StillTray.exe`。无需安装。首次启动保持暂停。
 2. 选择本地图片文件夹。使用 Wallhaven 时，可以直接选择它的「图片壁纸文件夹」。首次选定图库会建立「风景」和「人物」两个空组。
 3. 逐张点击图片，或按住 Shift 连选。点「加入分组」选择已有分组，也可以用左侧的「＋」新建分组。每张图可以属于多个组，原图始终留在原处。
 4. 如果已有别的程序在轮播，先关闭它的定时切换。Wallhaven 的开关在「壁纸设置 → 定时切换 → 关闭」。然后在景序左侧选组，点「播放这组」并确认。
@@ -56,7 +58,6 @@
 
 - Windows 10/11 x64。支持 JPG、JPEG、PNG 和 BMP。普通本地图库只读取第一层，导入最多读取 32 层子目录，跳过重解析点、隐藏文件和离线占位文件。每个图库最多 64 个自建分组，清单上限为 32 MiB。
 - 分组按相对路径关联。手动分组的图片改名后需要重新分组。文件夹分组按所在目录自动更新。本地图库可离线使用。程序不含更新器、遥测、浏览器或分类模型。
-- 首次确认导入后，配置升级为新版格式。旧预览版无法读取新版配置。需要回退时，请先备份旧配置再导入。
 - `%LOCALAPPDATA%\StillTray\state.txt` 保存路径、文件名、分组和进度。备份或重置前先退出程序。公开反馈时请勿附上这个文件。
 - 程序不会自行注册开机启动。若要登录后继续轮播，可将 `StillTray.exe --resume` 设为登录启动命令。它收进托盘，保留当前壁纸，经过一个播放间隔后从上次的分组和进度继续。分组不可用时保持暂停。`StillTray.exe --tray` 以暂停状态启动到托盘，`StillTray.exe --quit` 可退出现有实例。退出保留当前壁纸。
 - 预览版尚未进行代码签名。发布页提供 SHA-256 校验值。可通过下面的命令自行构建。

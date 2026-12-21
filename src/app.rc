@@ -13,8 +13,8 @@ BEGIN
 END
 
 1 VERSIONINFO
- FILEVERSION 0,1,0,0
- PRODUCTVERSION 0,1,0,0
+ FILEVERSION 0,1,0,2
+ PRODUCTVERSION 0,1,0,2
  FILEOS VOS_NT_WINDOWS32
  FILETYPE VFT_APP
 BEGIN
@@ -24,11 +24,11 @@ BEGIN
   BEGIN
     VALUE "CompanyName", "StillTray contributors"
     VALUE "FileDescription", "StillTray | 景序"
-    VALUE "FileVersion", "0.1.0-preview.1+import"
+    VALUE "FileVersion", "0.1.0-preview.2"
     VALUE "InternalName", "StillTray"
     VALUE "OriginalFilename", "StillTray.exe"
     VALUE "ProductName", "StillTray"
-    VALUE "ProductVersion", "0.1.0-preview.1+import"
+    VALUE "ProductVersion", "0.1.0-preview.2"
     VALUE "LegalCopyright", "Copyright (c) 2026 StillTray contributors"
   END
  END

@@ -465,8 +465,8 @@ void App::command(int id) {
     case Refresh: refresh(true); watch(true); break;
     case Info:
         MessageBoxW(hwnd,tr(
-            L"景序   ·   StillTray 0.1.0-preview.1+import\n\n点「导入分组」可按子文件夹建组，或读取 CSV 的分类和相对路径。\n\n在左侧选组浏览。点击缩略图可多选，按住 Shift 连选，Ctrl+A 全选。按 F5 刷新。\n\n播放时关闭窗口会收进托盘。右键托盘图标可切换分组、暂停或退出。热键对应前 9 个自建分组，删除或切换图库后编号会变化。\n\n设置保存在 %LOCALAPPDATA%\\StillTray。\nMIT License  ·  Ggx21 / StillTray",
-            L"StillTray 0.1.0-preview.1+import\n\nUse Import groups to read subfolders or a CSV list with group and path columns.\n\nBrowse groups on the left. Click to select multiple pictures, Shift for a range, Ctrl+A for all. F5 refreshes the folder.\n\nClose to the tray. Right-click the tray icon to switch groups, pause, or quit. Hotkeys follow the first nine custom groups in order.\n\nSettings in %LOCALAPPDATA%\\StillTray.\nMIT License  ·  Ggx21 / StillTray").c_str(),Product.c_str(),MB_OK);
+            L"景序   ·   StillTray 0.1.0-preview.2\n\n点「导入分组」可按子文件夹建组，或读取 CSV 的分类和相对路径。\n\n在左侧选组浏览。点击缩略图可多选，按住 Shift 连选，Ctrl+A 全选。按 F5 刷新。\n\n播放时关闭窗口会收进托盘。右键托盘图标可切换分组、暂停或退出。热键对应前 9 个自建分组，删除或切换图库后编号会变化。\n\n设置保存在 %LOCALAPPDATA%\\StillTray。\nMIT License  ·  Ggx21 / StillTray",
+            L"StillTray 0.1.0-preview.2\n\nUse Import groups to read subfolders or a CSV list with group and path columns.\n\nBrowse groups on the left. Click to select multiple pictures, Shift for a range, Ctrl+A for all. F5 refreshes the folder.\n\nClose to the tray. Right-click the tray icon to switch groups, pause, or quit. Hotkeys follow the first nine custom groups in order.\n\nSettings in %LOCALAPPDATA%\\StillTray.\nMIT License  ·  Ggx21 / StillTray").c_str(),Product.c_str(),MB_OK);
         break;
     case Exit: DestroyWindow(hwnd); return;
     default: break;

@@ -1,6 +1,6 @@
 # StillTray
 
-[中文](README.md) · [Download the x64 preview](https://github.com/Ggx21/StillTray/releases/tag/v0.1.0-preview.1) · [MIT license](LICENSE)
+[中文](README.md) · [Download x64 Preview 2](https://github.com/Ggx21/StillTray/releases/tag/v0.1.0-preview.2) · [MIT license](LICENSE)
 
 Switch from landscapes to portraits in the Windows notification area. Each display gets a different picture from the same group when there are enough files. StillTray runs locally and uses Windows to set static wallpapers.
 
@@ -10,7 +10,9 @@ The [illustrations](tools/art.py) are examples. The app starts with an empty lib
 
 ## Import existing groups
 
-**Import groups** is available in the development build. The public `0.1.0-preview.1` release supports manual groups. Follow the build instructions below for the new controls.
+[Download the Windows x64 ZIP](https://github.com/Ggx21/StillTray/releases/download/v0.1.0-preview.2/StillTray-v0.1.0-preview.2-win-x64.zip), extract it and run `StillTray.exe`. Playback starts paused.
+
+**Upgrading from Preview 1** requires exiting the old app first. Preview 2 reads your existing settings. The first confirmed import upgrades the file to a format Preview 1 cannot read. Back up `%LOCALAPPDATA%\StillTray\state.txt` before importing if you want to keep the option to downgrade.
 
 - **Group by subfolder** takes a parent folder. `01 Mountains/Lake/sunrise.jpg` joins Mountains. Refresh picks up new pictures and categories while preserving group renames and manual exclusions. An explicit folder import can bring back deleted folder groups.
 - **Import a CSV list** takes a UTF-8 CSV file, then a picture root. The two can live in separate places. Include `group,path` columns, with rows such as `Mountains,01 Mountains/Lake/sunrise.jpg`. Chinese headers `分类` and `相对路径` or `NAS 相对路径` also work. Only matched pictures enter a new CSV library. Reimport to append entries. Matching group names merge and existing memberships are retained.
@@ -35,7 +37,7 @@ Review the matches and skipped rows before confirming. Importing pauses playback
 
 ## Local data and limits
 
-StillTray reads JPG, JPEG, PNG and BMP. A manual library scans the top level locally. Imports support up to 32 directory levels, 64 custom groups and lists up to 32 MiB. Reparse points, hidden files and offline placeholders are skipped. Manual memberships use relative paths. The first confirmed import upgrades the settings file. Back up the original before importing if you plan to return to the public preview.
+StillTray reads JPG, JPEG, PNG and BMP. A manual library scans the top level locally. Imports support up to 32 directory levels, 64 custom groups and lists up to 32 MiB. Reparse points, hidden files and offline placeholders are skipped. Manual memberships use relative paths.
 
 Local folders work offline. The app contains no updater, telemetry, classification model or automatic startup registration. Thumbnail buffers are released on close to tray. `%LOCALAPPDATA%\StillTray\state.txt` holds folder paths, file names, group membership, playback positions and preferences. Exit before backing it up or deleting it. Keep that file out of public reports.
 
